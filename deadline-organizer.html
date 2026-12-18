@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>منظم التسليمات والامتحانات</title>
+<style>
+  /* ===== الألوان (غيّر أي لون من هون) ===== */
+  :root {
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --text: #1d2733;
+    --muted: #6b7785;
+    --urgent: #d93a3a;   /* أحمر: قريب جداً */
+    --soon: #e8892b;     /* برتقالي: هالأسبوع */
+    --ok: #2e9b6a;       /* أخضر: وقت كافي */
+    --accent: #2f5bd8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#131820; --card:#1d2530; --text:#e8edf3; --muted:#93a0ae; --accent:#6f93ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; font-family: Tahoma, Arial, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 8px 0 16px; }
+  .box { background:var(--card); border-radius:14px; padding:14px; margin-bottom:14px; }
+  input, select, button { font: inherit; padding:10px; border-radius:10px; border:1px solid #8884; background:var(--bg); color:var(--text); width:100%; margin-bottom:8px; }
+  button { background:var(--accent); color:#fff; border:none; cursor:pointer; }
+  .item { display:flex; align-items:center; gap:10px; border-inline-start:6px solid var(--ok); padding:10px; margin-bottom:8px; background:var(--card); border-radius:10px; }
+  .item.urgent { border-color: var(--urgent); }
+  .item.soon   { border-color: var(--soon); }
+  .info { flex:1; }
+  .name { font-weight:bold; }
+  .meta { color:var(--muted); font-size:13px; }
+  .days { font-weight:bold; }
+  .item.urgent .days { color: var(--urgent); }
+  .item.soon .days { color: var(--soon); }
+  .del { width:auto; background:transparent; color:var(--muted); margin:0; padding:6px 10px; border:1px solid #8884; }
+  .empty { text-align:center; color:var(--muted); padding:20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>منظم التسليمات والامتحانات</h1>
+
+  <!-- نموذج الإضافة -->
+  <div class="box">
+    <input id="nameInput" placeholder="اسم المادة أو التسليم (مثال: برمجة 1)">
+    <select id="typeInput">
+      <option>امتحان</option>
+      <option>تسليم</option>
+    </select>
+    <input id="dateInput" type="date">
+    <button onclick="addTask()">أضف</button>
+  </div>
+
+  <!-- هون بنعرض القائمة -->
+  <div id="list"></div>
+</main>
+
+<script>
+/* =====================================================
+   1) المتغيرات (Variables & Data Types)
+   ===================================================== */
+const URGENT_DAYS = 5;   // أقل من أو يساوي هالرقم = أحمر (رقم Number)
+const SOON_DAYS   = 7;   // أقل من أو يساوي هالرقم = برتقالي
+let tasks = [];          // قائمة (Array) فيها كل المهام، كل مهمة Object: {name, type, date}
+
+/* =====================================================
+   2) الدوال (Functions)
+   ===================================================== */
+
+// دالة تحسب كم يوم باقي من اليوم لين التاريخ المطلوب
+function daysLeft(dateString) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);            // نصفّر الساعة عشان نقارن الأيام بس
+  const target = new Date(dateString);
+  target.setHours(0, 0, 0, 0);
+  const msPerDay = 1000 * 60 * 60 * 24;  // عدد الملي ثانية باليوم
+  return Math.round((target - today) / msPerDay);
+}
+
+// دالة تحدد اللون حسب الأيام الباقية (هون جمل if / else)
+function getLevel(days) {
+  if (days <= URGENT_DAYS) {
+    return "urgent";   // أحمر
+  } else if (days <= SOON_DAYS) {
+    return "soon";     // برتقالي
+  } else {
+    return "ok";       // أخضر
+  }
+}
+
+// دالة تكتب النص اللي بيظهر (متأخر / اليوم / باقي كذا يوم)
+function daysText(days) {
+  if (days < 0) {
+    return "فات الموعد";
+  } else if (days === 0) {
+    return "اليوم!";
+  } else {
+    return "باقي " + days + " يوم";
+  }
+}
+
+// دالة تضيف مهمة جديدة
+function addTask() {
+  const name = document.getElementById("nameInput").value.trim();
+  const type = document.getElementById("typeInput").value;
+  const date = document.getElementById("dateInput").value;
+
+  // نتأكد إنه المستخدم عبّى الاسم والتاريخ
+  if (name === "" || date === "") {
+    alert("اكتب الاسم واختر التاريخ");
+    return;
+  }
+
+  tasks.push({ name: name, type: type, date: date }); // نضيفها للقائمة
+  document.getElementById("nameInput").value = "";    // نفضّي الحقل
+  saveTasks();
+  render();
+}
+
+// دالة تحذف مهمة حسب رقمها بالقائمة
+function deleteTask(index) {
+  tasks.splice(index, 1);   // نشيل عنصر واحد من هالمكان
+  saveTasks();
+  render();
+}
+
+// دالة تحفظ القائمة بالمتصفح عشان ما تضيع لما تسكر الصفحة
+function saveTasks() {
+  try {
+    localStorage.setItem("tasks", JSON.stringify(tasks));
+  } catch (e) { /* إذا ما اشتغل الحفظ ما يصير شي */ }
+}
+
+// دالة تحمّل القائمة المحفوظة
+function loadTasks() {
+  try {
+    const saved = localStorage.getItem("tasks");
+    if (saved) {
+      tasks = JSON.parse(saved);
+    }
+  } catch (e) { tasks = []; }
+}
+
+// دالة ترتب القائمة وترسمها على الشاشة
+function render() {
+  // نرتب من الأقرب للأبعد
+  tasks.sort(function (a, b) {
+    return daysLeft(a.date) - daysLeft(b.date);
+  });
+
+  let html = "";
+
+  /* =====================================================
+     3) الحلقة (Loop): تمر على كل مهمة وتبني كرت لها
+     ===================================================== */
+  for (let i = 0; i < tasks.length; i++) {
+    const t = tasks[i];
+    const days = daysLeft(t.date);
+    const level = getLevel(days);   // urgent / soon / ok
+
+    html += '<div class="item ' + level + '">' +
+              '<div class="info">' +
+                '<div class="name">' + t.name + '</div>' +
+                '<div class="meta">' + t.type + ' - ' + t.date + '</div>' +
+              '</div>' +
+              '<div class="days">' + daysText(days) + '</div>' +
+              '<button class="del" onclick="deleteTask(' + i + ')">حذف</button>' +
+            '</div>';
+  }
+
+  // إذا القائمة فاضية نعرض رسالة
+  if (tasks.length === 0) {
+    html = '<div class="empty">ما في شي لسا. أضف أول امتحان أو تسليم.</div>';
+  }
+
+  document.getElementById("list").innerHTML = html;
+}
+
+/* =====================================================
+   4) تشغيل البرنامج أول ما تفتح الصفحة
+   ===================================================== */
+loadTasks();
+render();
+</script>
+</body>
+</html>
